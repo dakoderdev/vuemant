@@ -1,14 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ComponentProps } from "react";
+import { usePathname } from "next/navigation";
+import { Suspense, useEffect, useState, type ComponentProps } from "react";
+import { HeaderSearch } from "@/components/header-search";
 
 const LINKS = [
   { href: "/collections", label: "Collections" },
   { href: "/#about", label: "About us" },
-  { href: "/search", label: "Search" },
 ];
+const SEARCH = { href: "/search", label: "Search" };
 const CART = { href: "/cart", label: "Cart" };
+
+/** A line that grows from the left on hover, matching the one in HeaderSearch. */
+const UNDERLINE =
+  "relative inline-block after:pointer-events-none after:absolute after:-bottom-0.5 after:left-0 after:h-px after:w-0 after:bg-current after:transition-[width] after:duration-500 after:ease-out hover:after:w-full focus-visible:after:w-full motion-reduce:after:transition-none";
 
 const ICON = {
   width: 24,
@@ -25,25 +31,20 @@ function NavLink({ href, ...props }: ComponentProps<"a"> & { href: string }) {
   return href.includes("#") ? <a href={href} {...props} /> : <Link href={href} {...props} />;
 }
 
-/** Stays at the top of the viewport and gets a background once the page scrolls. */
+/** Stays at the top of the viewport. Over the fluted glass it gets a background once the page scrolls. */
 export function Header() {
   const [open, setOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
-  const [overDark, setDark] = useState(false);
-  const dark = scrolled || open; // Preview: original look at the top, dark after. Use `overDark` to follow the section behind.
+  const [searching, setSearching] = useState(false);
+  const [pastTop, setPastTop] = useState(false);
+  const pathname = usePathname();
+  // Every page but a product opens with fluted glass to leave bare; products start with the compact bar.
+  const scrolled = pathname.startsWith("/products/") || pastTop;
+  // Dark text on the bare glass, white on a dark bar once scrolled, opened or searched.
+  const solid = scrolled || open || searching;
   const close = () => setOpen(false);
 
   useEffect(() => {
-    const update = () => {
-      setScrolled(window.scrollY > 8);
-      // Dark when a dark section sits behind the bar (24px is its midline).
-      setDark(
-        Array.from(document.querySelectorAll('[data-theme="dark"]')).some((section) => {
-          const { top, bottom } = section.getBoundingClientRect();
-          return top <= 24 && bottom > 24;
-        }),
-      );
-    };
+    const update = () => setPastTop(window.scrollY > 8);
     update();
     window.addEventListener("scroll", update, { passive: true });
     return () => window.removeEventListener("scroll", update);
@@ -51,8 +52,8 @@ export function Header() {
 
   return (
     <header
-      className={`fixed inset-x-0 top-0 z-10 ${dark ? "text-white" : "text-off-black"} transition-colors duration-300 motion-reduce:transition-none ${
-        scrolled || open ? `${dark ? "bg-black/50" : "bg-[#f4ece2]/30"} backdrop-blur-md` : "bg-transparent"
+      className={`fixed inset-x-0 top-0 z-10 transition-colors duration-300 motion-reduce:transition-none ${
+        solid ? "bg-black/50 text-white backdrop-blur-md" : "bg-transparent text-off-black"
       }`}
       onKeyDown={(event) => event.key === "Escape" && close()}
     >
@@ -60,21 +61,32 @@ export function Header() {
         <Link
           href="/"
           onClick={close}
-          className={`absolute top-0 left-6 flex h-12 items-center text-+xl tracking-tighter transition-[opacity,visibility] duration-300 motion-reduce:transition-none ${
-            scrolled || open ? "visible opacity-100" : "invisible opacity-0"
-          }`}
+          className={`absolute left-6 flex h-12 items-center text-+xl tracking-tighter transition-[top,opacity,visibility] duration-300 motion-reduce:transition-none ${
+            scrolled ? "top-0" : "top-3.5 md:top-5"
+          } ${solid || pathname !== "/" ? "visible opacity-100" : "invisible opacity-0"}`}
         >
           Vuement
         </Link>
 
-        <ul className={`hidden gap-8 pl-1 transition-[padding] duration-300 motion-reduce:transition-none ${scrolled ? "py-3" : "pt-8 pb-6"} text-lg leading-tight md:ml-[50%] md:flex md:w-[45%] lg:w-1/3`}>
+        <ul className={`hidden transition-[padding] duration-300 motion-reduce:transition-none ${scrolled ? "py-3" : "pt-8 pb-6"} text-lg leading-tight md:grid md:grid-cols-[calc(50%_-_var(--step))_repeat(3,var(--step))] md:[--step:calc(22.5%_+_1.125rem)] lg:[--step:calc(100%/6_+_1.125rem)]`}>
           {LINKS.map(({ href, label }) => (
-            <li key={href} className="first:shrink-0 first:basis-[calc(50%-1rem)] nth-2:pl-1 max-lg:last:-ml-4">
-              <NavLink href={href} className="underline-offset-4 hover:underline">
+            <li key={href} className="pl-1 md:first:col-start-2">
+              <NavLink href={href} className={UNDERLINE}>
                 {label}
               </NavLink>
             </li>
           ))}
+          {/* The field needs a wide screen. Others get a link to the search page, which has its own. */}
+          <li className="pl-1 xl:hidden">
+            <Link href={SEARCH.href} className={UNDERLINE}>
+              {SEARCH.label}
+            </Link>
+          </li>
+          <li className="hidden pl-1 xl:block">
+            <Suspense fallback={<Link href={SEARCH.href} className={UNDERLINE}>{SEARCH.label}</Link>}>
+              <HeaderSearch editing={searching} onEditingChange={setSearching} />
+            </Suspense>
+          </li>
         </ul>
 
         <div className={`flex justify-end gap-1 px-3.5 transition-all duration-300 motion-reduce:transition-none md:absolute md:right-3.5 md:p-0 ${scrolled ? "py-0.5 md:top-0.5" : "pt-4 pb-3 md:top-5"}`}>
@@ -98,7 +110,7 @@ export function Header() {
         </div>
 
         <ul id="mobile-menu" hidden={!open} className="px-6 pt-2 pb-6 text-2xl md:hidden">
-          {LINKS.map(({ href, label }) => (
+          {[...LINKS, SEARCH].map(({ href, label }) => (
             <li key={href} className="border-t border-current/30">
               <NavLink href={href} onClick={close} className="block py-3 pl-1">
                 {label}

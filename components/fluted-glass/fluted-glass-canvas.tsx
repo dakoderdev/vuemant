@@ -1,20 +1,20 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { startFlutedGlass } from "./renderer";
+import { startFlutedGlass, type Scene } from "./renderer";
 
 /** Decorative background that fills its positioned parent. Without WebGL2 the parent's background shows. */
-export function FlutedGlassCanvas() {
+export function FlutedGlassCanvas({ scene = "hero" }: { scene?: Scene }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     if (!canvasRef.current) return;
     try {
-      return startFlutedGlass(canvasRef.current);
+      return startFlutedGlass(canvasRef.current, scene);
     } catch (error) {
       console.error("Fluted glass background failed to start", error);
     }
-  }, []);
+  }, [scene]);
 
   return (
     <canvas

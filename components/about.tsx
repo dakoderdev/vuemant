@@ -5,7 +5,6 @@ export function About() {
   return (
     <section
       id="about"
-      data-theme="dark"
       aria-labelledby="about-heading"
       className="px-6 py-24 md:grid md:grid-cols-2 md:px-0 md:py-40"
     >

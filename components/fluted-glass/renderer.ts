@@ -26,8 +26,14 @@ const SETTINGS = {
   panelLight: "#ffe0b5",
   panelWarm: "#b5763c",
   panelEdge: "#1a0c05",
+  glowX: 0,
   glowY: 0.1,
+  glowFalloff: 1,
+  glowBrightness: 1,
+  // Measures glowFalloff, mottleScale and perspective across the canvas width instead of its height.
+  fitWidth: false,
   mottle: 0.54,
+  mottleScale: 1.6,
   // Light arc
   arcSize: 0.6,
   arcRim: 0.3,
@@ -42,15 +48,46 @@ const SETTINGS = {
   renderScale: 0.75,
 };
 
-const PANEL_UNIFORMS = {
-  uGY: SETTINGS.glowY,
-  uMot: SETTINGS.mottle,
-  uBl: SETTINGS.arcFade,
-  uBs: SETTINGS.arcSize,
-  uBf: SETTINGS.arcRim,
-  uAX: SETTINGS.arcX,
-  uAY: SETTINGS.arcY,
-};
+/** Lighting per page, as changes to the settings above. */
+const SCENES = {
+  hero: {},
+  // Brightest at the top left, behind the logo and title, and still lit at the right edge.
+  heading: {
+    fitWidth: true,
+    perspective: 0.82,
+    glowX: -0.3,
+    glowY: 0.35,
+    glowFalloff: 0.73,
+    glowBrightness: 0.66,
+    mottle: 0.8,
+    mottleScale: 3.6,
+    arcSize: 2.4,
+    arcRim: 0.1,
+    arcFade: 0,
+    arcX: -0.5,
+  },
+} satisfies Record<string, Partial<typeof SETTINGS>>;
+
+export type Scene = keyof typeof SCENES;
+
+function sceneUniforms(scene: Scene, aspect: number) {
+  const settings = { ...SETTINGS, ...SCENES[scene] };
+  const unit = settings.fitWidth ? aspect : 1;
+  return {
+    uGX: settings.glowX,
+    uGY: settings.glowY,
+    uGF: settings.glowFalloff / unit,
+    uGB: settings.glowBrightness,
+    uMot: settings.mottle,
+    uMS: settings.mottleScale / unit,
+    uBl: settings.arcFade,
+    uBs: settings.arcSize,
+    uBf: settings.arcRim,
+    uAX: settings.arcX,
+    uAY: settings.arcY,
+    uPersp: settings.perspective / unit,
+  };
+}
 
 const GLASS_UNIFORMS = {
   uAng: (SETTINGS.angle * Math.PI) / 180,
@@ -69,7 +106,6 @@ const GLASS_UNIFORMS = {
   uFB: SETTINGS.fadeAbove,
   uAW: SETTINGS.atWhite,
   uRS: SETTINGS.fresnel,
-  uPersp: SETTINGS.perspective,
   uG: 0,
   uBy: 0,
 };
@@ -128,8 +164,8 @@ export function stepSpring(spring: Spring, target: number, lag: number, dt: numb
   spring.value = target + (offset + n) * decay;
 }
 
-/** Starts the render loop and returns a function that stops it and frees GPU resources. */
-export function startFlutedGlass(canvas: HTMLCanvasElement): () => void {
+/** Draws while on screen. Returns a function that stops it and frees GPU resources. */
+export function startFlutedGlass(canvas: HTMLCanvasElement, scene: Scene): () => void {
   const context = canvas.getContext("webgl2", { antialias: false, alpha: false });
   if (!context) return () => {};
   const gl = context;
@@ -149,6 +185,7 @@ export function startFlutedGlass(canvas: HTMLCanvasElement): () => void {
   let panelWidth = 0;
   let panelHeight = 0;
   let dpr = 1;
+  let lighting = sceneUniforms(scene, 1);
   let clock = 0;
   let lastTime: number | null = null;
   let frameId = 0;
@@ -168,6 +205,7 @@ export function startFlutedGlass(canvas: HTMLCanvasElement): () => void {
     if (nextWidth === width && nextHeight === height) return;
     width = canvas.width = nextWidth;
     height = canvas.height = nextHeight;
+    lighting = sceneUniforms(scene, width / height);
     panelWidth = Math.max(1, Math.round(width * SETTINGS.renderScale));
     panelHeight = Math.max(1, Math.round(height * SETTINGS.renderScale));
 
@@ -197,7 +235,7 @@ export function startFlutedGlass(canvas: HTMLCanvasElement): () => void {
     gl.uniform3fv(uniforms.uL, hexToRgb(SETTINGS.panelLight));
     gl.uniform3fv(uniforms.uW, hexToRgb(SETTINGS.panelWarm));
     gl.uniform3fv(uniforms.uE, hexToRgb(SETTINGS.panelEdge));
-    setFloats(uniforms, { ...PANEL_UNIFORMS, uT: clock });
+    setFloats(uniforms, { ...lighting, uT: clock });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.generateMipmap(gl.TEXTURE_2D);
@@ -212,6 +250,7 @@ export function startFlutedGlass(canvas: HTMLCanvasElement): () => void {
     gl.uniform2f(uniforms.uR, width, height);
     setFloats(uniforms, {
       ...GLASS_UNIFORMS,
+      ...lighting,
       uScale: panelWidth / width,
       uRibs: (SETTINGS.ribsPerHeight * width) / height,
       uGS: SETTINGS.grainSize * dpr,
@@ -234,10 +273,16 @@ export function startFlutedGlass(canvas: HTMLCanvasElement): () => void {
     frameId = requestAnimationFrame(frame);
   }
 
+  const observer = new IntersectionObserver((entries) => {
+    cancelAnimationFrame(frameId);
+    lastTime = null;
+    if (entries[entries.length - 1].isIntersecting) frameId = requestAnimationFrame(frame);
+  });
+  observer.observe(canvas);
   window.addEventListener("pointermove", onPointerMove);
-  frameId = requestAnimationFrame(frame);
 
   return () => {
+    observer.disconnect();
     cancelAnimationFrame(frameId);
     window.removeEventListener("pointermove", onPointerMove);
     gl.deleteProgram(panel.program);

@@ -11,7 +11,8 @@ const geistSans = Geist({
 });
 
 export const metadata: Metadata = {
-  title: "Vuement",
+  title: { default: "Vuement", template: "%s | Vuement" },
+  description: "Sculptural, architectural and glass lighting, made in Switzerland.",
 };
 
 export default function RootLayout({

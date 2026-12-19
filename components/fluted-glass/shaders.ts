@@ -4,22 +4,22 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-
 
 /** Backlit panel: a large warm light disc with a mottled surface. */
 export const panelFragment = `#version 300 es
-precision highp float;out vec4 o;uniform vec2 uR,uM;uniform float uAX,uAY,uAM,uT,uPW,uGY,uMot,uBl,uBs,uBf;uniform vec3 uL,uW,uE;
+precision highp float;out vec4 o;uniform vec2 uR,uM;uniform float uAX,uAY,uAM,uT,uPW,uGX,uGY,uGF,uGB,uMot,uMS,uBl,uBs,uBf;uniform vec3 uL,uW,uE;
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
 float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+7.1;a*=.5;}return s;}
 void main(){float asp=uR.x/uR.y;vec2 p=(gl_FragCoord.xy-.5*uR)/uR.y;
- float n=fbm(p*1.6+vec2(0.,uT*.03));
+ float n=fbm(p*uMS+vec2(0.,uT*.03));
  // huge light disc mostly off-screen; its rim sweeps across with the mouse
  float R=uBs+.6;vec2 C=vec2(R-asp*.25,uGY-.25)+vec2((uAX+uM.x*.35)*asp,uAY+uM.y*.35)+vec2(sin(uT*.21),cos(uT*.17))*.02;float d=length(p-C)-R;
  float rim=exp(-max(-d,0.)/max(uBf,.01));
  float edge=smoothstep(.0,-.015-uBf*.08,d);
- vec2 q=p-vec2(0.,uGY);float g=exp(-dot(q*vec2(1.,.7),q*vec2(1.,.7))*1.5);
+ vec2 q=(p-vec2(uGX*asp,uGY))*vec2(uGF,.7);float g=exp(-dot(q,q)*1.5);
  float body=mix(g,g*.55,uBl*smoothstep(-.2,-1.6,d));
- float lum=clamp(edge*max(body,rim*.95)*(1.-uMot*.55+uMot*n*1.25),0.,1.);
+ float lum=clamp(uGB*edge*max(body,rim*.95)*(1.-uMot*.55+uMot*n*1.25),0.,1.);
  vec3 c=mix(uE,uW*.55,smoothstep(0.,.25,lum));c=mix(c,uW,smoothstep(.2,.55,lum));c=mix(c,uL,smoothstep(.5,.95,lum));c+=uL*pow(lum,5.)*.45;
  c+=uW*.08*exp(-max(d,0.)*6.)*(1.-edge);
- vec3 col=c*(1.-.5*smoothstep(.2,1.,length(p*vec2(.9,.8))));
+ vec3 col=c*(1.-.5*smoothstep(.2,1.,length((p-vec2(uGX*asp,0.))*vec2(.9*uGF,.8))));
  o=vec4(col,1);}`;
 
 // Normalised 9-tap Gaussian weights for the glass blur.
