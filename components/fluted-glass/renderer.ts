@@ -23,8 +23,8 @@ const SETTINGS = {
   fadeAbove: 0.5,
   atWhite: 0.3,
   // Panel
-  panelLight: "#ffd9a0",
-  panelWarm: "#e0780f",
+  panelLight: "#ffe0b5",
+  panelWarm: "#b5763c",
   panelEdge: "#1a0c05",
   glowY: 0.1,
   mottle: 0.54,

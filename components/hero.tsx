@@ -2,7 +2,7 @@ import { FlutedGlassCanvas } from "@/components/fluted-glass/fluted-glass-canvas
 
 export function Hero() {
   return (
-    <section className="relative isolate flex h-svh items-center justify-center overflow-hidden bg-[#e0780f]">
+    <section className="relative isolate flex h-svh items-center justify-center overflow-hidden bg-[#b5763c]">
       <FlutedGlassCanvas />
       <h1 className="text-6xl pl-1 absolute left-6 md:left-1/2 leading-none tracking-tighter text-off-black">
         Vuement

@@ -122,8 +122,8 @@ void main() {
   float falloff = 1.0 / (0.45 + 0.5 * d2);
   float lit = shadow(surface + vec3(0.0, 0.0, 0.004), lamp, random(ivec2(gl_FragCoord.xy))) * falloff;
 
-  const vec3 LAMP = vec3(1.0, 0.7, 0.39);
-  const vec3 ROOM = vec3(0.9, 0.38, 0.14);
+  const vec3 LAMP = vec3(1.0, 0.76, 0.52);
+  const vec3 ROOM = vec3(0.71, 0.45, 0.24);
   // Corners under a raised edge get less of the dim, reddish room light.
   float open = raised ? 1.0 : mix(0.35, 1.0, smoothstep(RADIUS, RADIUS + 0.3, s.r));
 
@@ -167,7 +167,7 @@ const vec4 PORTRAIT[COUNT] = vec4[COUNT](
 const float FLOAT[COUNT] = float[COUNT](1.0, 0.5);
 const float BEVEL = 0.016;
 /** How far each pane scatters the light passing through it. */
-const float FROST = 0.035;
+const float FROST = 0.085;
 /** Outside the panes: how blurred the relief is, and how much of its light is left. */
 const float HAZE = 0.08;
 const float DIM = 0.4;
@@ -234,11 +234,11 @@ void main() {
   if (!inside) frost = HAZE;
   // Many soft samples over a disc melt the scene without showing blocks or dots.
   float turn = random(pixel) * 6.2832;
-  float lod = log2(max(frost * float(textureSize(uScene, 0).y) * 0.16, 1.0));
+  float lod = log2(max(frost * float(textureSize(uScene, 0).y) * 0.13, 1.0));
   vec3 sum = vec3(0.0);
   float total = 0.0;
-  for (int i = 0; i < 24; i++) {
-    float k = sqrt((float(i) + 0.5) / 24.0);
+  for (int i = 0; i < 48; i++) {
+    float k = sqrt((float(i) + 0.5) / 48.0);
     float angle = float(i) * 2.39996 + turn;
     vec2 at = p + vec2(cos(angle), sin(angle)) * k * frost;
     float w = exp(-2.0 * k * k);
@@ -249,10 +249,10 @@ void main() {
   // Milky light held in the etched surface, with its fine tooth.
   float tooth = 0.6 * random(pixel + 173) + 0.4 * noise(gl_FragCoord.xy * 0.45);
   if (inside) {
-    c += vec3(1.0, 0.66, 0.34) * (0.2 * glow + 0.01);
-    c *= 1.0 + (tooth - 0.5) * 0.12;
+    c += vec3(1.0, 0.74, 0.48) * (0.2 * glow + 0.01);
+    c *= 1.0 + (tooth - 0.5) * 0.04;
   }
-  c = c * tint + vec3(1.0, 0.83, 0.6) * shine;
+  c = c * tint + vec3(1.0, 0.88, 0.71) * shine;
   if (!inside) {
     // Sinks into the black page before the canvas ends.
     vec2 edge = smoothstep(vec2(0.0), vec2(0.22), uv) * smoothstep(vec2(0.0), vec2(0.22), 1.0 - uv);
