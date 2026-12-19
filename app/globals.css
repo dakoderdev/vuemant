@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+:root {
+  --off-black: #1a0c05;
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --color-off-black: var(--off-black);
+}
+
+/* Page scrollbar, drawn by components/overlay-scrollbar.tsx */
+.os-theme-Vuement {
+  --os-size: 12px;
+  --os-padding-perpendicular: 3px;
+  --os-padding-axis: 3px;
+  --os-handle-border-radius: 999px;
+  --os-handle-bg: rgb(26 12 5 / 0.35);
+  --os-handle-bg-hover: rgb(26 12 5 / 0.5);
+  --os-handle-bg-active: rgb(26 12 5 / 0.65);
+  /* Light edge keeps the thumb visible on dark sections. */
+  --os-handle-border: 1px solid rgb(255 217 160 / 0.3);
+  --os-handle-border-hover: 1px solid rgb(255 217 160 / 0.45);
+  --os-handle-border-active: 1px solid rgb(255 217 160 / 0.6);
+}
+
+body {
+  background: #000;
+  color: #fff;
+}
+
+/* A soft version of the hero's warm glow, for text. */
+.text-glow {
+  background: linear-gradient(90deg, #ffc983, #fff6d8 55%, #ffd59a);
+  background-clip: text;
+  color: transparent;
+}

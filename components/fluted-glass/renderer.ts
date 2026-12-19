@@ -1,0 +1,249 @@
+import { fullscreenVertex, glassFragment, panelFragment } from "./shaders";
+
+const SETTINGS = {
+  // Glass
+  ribsPerHeight: 22.3,
+  angle: 0,
+  curvature: 1,
+  ior: 1.55,
+  thickness: 3.7,
+  distance: 0.29,
+  dispersion: 0.63,
+  streak: 0.06,
+  aberration: 0.05,
+  distortion: 0,
+  scatter: 0,
+  fresnel: 0,
+  perspective: 0.36,
+  // Grain
+  grain: 0.03,
+  grainSize: 1,
+  clearBelow: 0.65,
+  fullAbove: 0.35,
+  fadeAbove: 0.5,
+  atWhite: 0.3,
+  // Panel
+  panelLight: "#ffd9a0",
+  panelWarm: "#e0780f",
+  panelEdge: "#1a0c05",
+  glowY: 0.1,
+  mottle: 0.54,
+  // Light arc
+  arcSize: 0.6,
+  arcRim: 0.3,
+  arcFade: 0.7,
+  arcX: -0.3,
+  arcY: 0,
+  arcMouseX: 0,
+  arcMouseY: 0.6,
+  arcLag: 6,
+  // Rendering
+  speed: 0.15,
+  renderScale: 0.75,
+};
+
+const PANEL_UNIFORMS = {
+  uGY: SETTINGS.glowY,
+  uMot: SETTINGS.mottle,
+  uBl: SETTINGS.arcFade,
+  uBs: SETTINGS.arcSize,
+  uBf: SETTINGS.arcRim,
+  uAX: SETTINGS.arcX,
+  uAY: SETTINGS.arcY,
+};
+
+const GLASS_UNIFORMS = {
+  uAng: (SETTINGS.angle * Math.PI) / 180,
+  uCurv: SETTINGS.curvature,
+  uIor: SETTINGS.ior,
+  uThick: SETTINGS.thickness,
+  uDist: SETTINGS.distance,
+  uDisp: SETTINGS.dispersion,
+  uStreak: SETTINGS.streak,
+  uAb: SETTINGS.aberration,
+  uDistort: SETTINGS.distortion,
+  uScatter: SETTINGS.scatter,
+  uGI: SETTINGS.grain,
+  uCB: SETTINGS.clearBelow,
+  uFA: SETTINGS.fullAbove,
+  uFB: SETTINGS.fadeAbove,
+  uAW: SETTINGS.atWhite,
+  uRS: SETTINGS.fresnel,
+  uPersp: SETTINGS.perspective,
+  uG: 0,
+  uBy: 0,
+};
+
+type Program = {
+  program: WebGLProgram;
+  uniforms: Record<string, WebGLUniformLocation | null>;
+};
+
+export type Spring = { value: number; velocity: number };
+
+function hexToRgb(hex: string) {
+  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+}
+
+export function createProgram(gl: WebGL2RenderingContext, fragment: string): Program {
+  const program = gl.createProgram();
+  for (const [type, source] of [
+    [gl.VERTEX_SHADER, fullscreenVertex],
+    [gl.FRAGMENT_SHADER, fragment],
+  ] as const) {
+    const shader = gl.createShader(type);
+    if (!shader) throw new Error("Could not create shader");
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      throw new Error(gl.getShaderInfoLog(shader) ?? "Shader failed to compile");
+    }
+    gl.attachShader(program, shader);
+    // Freed together with the program.
+    gl.deleteShader(shader);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    throw new Error(gl.getProgramInfoLog(program) ?? "Program failed to link");
+  }
+
+  const uniforms: Program["uniforms"] = {};
+  const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) as number;
+  for (let i = 0; i < count; i++) {
+    const name = gl.getActiveUniform(program, i)?.name;
+    if (name) uniforms[name] = gl.getUniformLocation(program, name);
+  }
+  return { program, uniforms };
+}
+
+/** Critically damped spring step towards `target`. */
+export function stepSpring(spring: Spring, target: number, lag: number, dt: number) {
+  if (dt <= 0) return;
+  const a = 2 / lag;
+  const r = a * dt;
+  const decay = 1 / (1 + r + 0.48 * r * r + 0.235 * r * r * r);
+  const offset = spring.value - target;
+  const n = (spring.velocity + a * offset) * dt;
+  spring.velocity = (spring.velocity - a * n) * decay;
+  spring.value = target + (offset + n) * decay;
+}
+
+/** Starts the render loop and returns a function that stops it and frees GPU resources. */
+export function startFlutedGlass(canvas: HTMLCanvasElement): () => void {
+  const context = canvas.getContext("webgl2", { antialias: false, alpha: false });
+  if (!context) return () => {};
+  const gl = context;
+
+  const panel = createProgram(gl, panelFragment);
+  const glass = createProgram(gl, glassFragment);
+  const vao = gl.createVertexArray();
+  const framebuffer = gl.createFramebuffer();
+  const texture = gl.createTexture();
+
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const pointer = { x: 0, y: 0 };
+  const arcX: Spring = { value: 0, velocity: 0 };
+  const arcY: Spring = { value: 0, velocity: 0 };
+  let width = 0;
+  let height = 0;
+  let panelWidth = 0;
+  let panelHeight = 0;
+  let dpr = 1;
+  let clock = 0;
+  let lastTime: number | null = null;
+  let frameId = 0;
+
+  function onPointerMove(event: PointerEvent) {
+    const rect = canvas.getBoundingClientRect();
+    const { clientX: x, clientY: y } = event;
+    if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return;
+    pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = 1 - ((event.clientY - rect.top) / rect.height) * 2;
+  }
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio, 2);
+    const nextWidth = Math.max(1, Math.round(canvas.clientWidth * dpr));
+    const nextHeight = Math.max(1, Math.round(canvas.clientHeight * dpr));
+    if (nextWidth === width && nextHeight === height) return;
+    width = canvas.width = nextWidth;
+    height = canvas.height = nextHeight;
+    panelWidth = Math.max(1, Math.round(width * SETTINGS.renderScale));
+    panelHeight = Math.max(1, Math.round(height * SETTINGS.renderScale));
+
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, panelWidth, panelHeight, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+  }
+
+  function setFloats(uniforms: Program["uniforms"], values: Record<string, number>) {
+    for (const [name, value] of Object.entries(values)) {
+      if (uniforms[name]) gl.uniform1f(uniforms[name], value);
+    }
+  }
+
+  function drawPanel() {
+    const { program, uniforms } = panel;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.viewport(0, 0, panelWidth, panelHeight);
+    gl.useProgram(program);
+    gl.uniform2f(uniforms.uR, panelWidth, panelHeight);
+    gl.uniform2f(uniforms.uM, arcX.value, arcY.value);
+    gl.uniform3fv(uniforms.uL, hexToRgb(SETTINGS.panelLight));
+    gl.uniform3fv(uniforms.uW, hexToRgb(SETTINGS.panelWarm));
+    gl.uniform3fv(uniforms.uE, hexToRgb(SETTINGS.panelEdge));
+    setFloats(uniforms, { ...PANEL_UNIFORMS, uT: clock });
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
+  function drawGlass() {
+    const { program, uniforms } = glass;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, width, height);
+    gl.useProgram(program);
+    gl.uniform1i(uniforms.uT, 0);
+    gl.uniform2f(uniforms.uR, width, height);
+    setFloats(uniforms, {
+      ...GLASS_UNIFORMS,
+      uScale: panelWidth / width,
+      uRibs: (SETTINGS.ribsPerHeight * width) / height,
+      uGS: SETTINGS.grainSize * dpr,
+      uTime: clock,
+    });
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  function frame(time: number) {
+    const dt = lastTime === null ? 0 : Math.min((time - lastTime) / 1000, 0.1);
+    lastTime = time;
+    resize();
+    if (!reducedMotion.matches) clock += dt * SETTINGS.speed;
+    stepSpring(arcX, pointer.x * SETTINGS.arcMouseX, SETTINGS.arcLag, dt);
+    stepSpring(arcY, pointer.y * SETTINGS.arcMouseY, SETTINGS.arcLag, dt);
+
+    gl.bindVertexArray(vao);
+    drawPanel();
+    drawGlass();
+    frameId = requestAnimationFrame(frame);
+  }
+
+  window.addEventListener("pointermove", onPointerMove);
+  frameId = requestAnimationFrame(frame);
+
+  return () => {
+    cancelAnimationFrame(frameId);
+    window.removeEventListener("pointermove", onPointerMove);
+    gl.deleteProgram(panel.program);
+    gl.deleteProgram(glass.program);
+    gl.deleteVertexArray(vao);
+    gl.deleteFramebuffer(framebuffer);
+    gl.deleteTexture(texture);
+  };
+}
