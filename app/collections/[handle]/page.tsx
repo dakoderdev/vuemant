@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PageHeading } from "@/components/page-heading";
+import { PageTransition } from "@/components/page-transition";
 import { ProductGrid } from "@/components/product-grid";
 import { getCollection } from "@/lib/shopify";
 
@@ -19,14 +20,16 @@ export default async function CollectionPage({ params }: PageProps<"/collections
   if (!collection) notFound();
 
   return (
-    <main className="min-h-svh pb-24">
-      <PageHeading
-        title={collection.title}
-        description={collection.products.length ? collection.description : "Nothing here yet."}
-      />
-      <div className="px-6 md:px-8">
-        <ProductGrid products={collection.products} />
-      </div>
-    </main>
+    <PageTransition>
+      <main className="min-h-svh pb-24">
+        <PageHeading
+          title={collection.title}
+          description={collection.products.length ? collection.description : "Nothing here yet."}
+        />
+        <div className="px-6 md:px-8">
+          <ProductGrid products={collection.products} />
+        </div>
+      </main>
+    </PageTransition>
   );
 }

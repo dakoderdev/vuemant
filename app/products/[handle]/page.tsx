@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { PageTransition } from "@/components/page-transition";
 import { ProductView } from "@/components/product-view";
 import { getProduct } from "@/lib/shopify";
 
@@ -18,8 +19,10 @@ export default async function ProductPage({ params }: PageProps<"/products/[hand
   if (!product) notFound();
 
   return (
-    <main className="min-h-svh px-6 pt-20 pb-24 md:px-0 md:pt-0 md:pb-0">
-      <ProductView product={product} />
-    </main>
+    <PageTransition>
+      <main className="min-h-svh pb-24 md:pb-0">
+        <ProductView product={product} />
+      </main>
+    </PageTransition>
   );
 }

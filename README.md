@@ -2,7 +2,7 @@
 
 Storefront for a fictional luxury lighting brand, built with Next.js, React, Tailwind CSS and hand-written WebGL2 scenes.
 
-The homepage, collections, product pages and search are in place, with products coming from Shopify. Cart and checkout are planned; see [PRODUCT.md](PRODUCT.md) for the product brief, architecture and phases.
+The homepage, collections, product pages, search and cart are in place. Products and carts live in Shopify, which also hosts the checkout. See [PRODUCT.md](PRODUCT.md) for the product brief, architecture and phases.
 
 ## Development
 
@@ -28,5 +28,5 @@ Then open http://localhost:3000.
 - `components/`: page sections and shared interface
 - `components/fluted-glass/`: the hero's WebGL scene
 - `components/light-relief/`: the About section's WebGL scene
-- `lib/shopify/`: Storefront API queries, returning the site's own types
+- `lib/shopify/`: Storefront API queries and cart changes, returning the site's own types
 - `public/`: images

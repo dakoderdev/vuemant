@@ -2,7 +2,7 @@ import { fullscreenVertex, glassFragment, panelFragment } from "./shaders";
 
 const SETTINGS = {
   // Glass
-  ribsPerHeight: 22.3,
+  ribsPerHeight: 23.04,
   angle: 0,
   curvature: 1,
   ior: 1.55,
@@ -164,7 +164,7 @@ export function stepSpring(spring: Spring, target: number, lag: number, dt: numb
   spring.value = target + (offset + n) * decay;
 }
 
-/** Draws while on screen. Returns a function that stops it and frees GPU resources. */
+/** Animates the hero while on screen. Other scenes are a single still frame, redrawn on resize. Returns a function that stops it and frees GPU resources. */
 export function startFlutedGlass(canvas: HTMLCanvasElement, scene: Scene): () => void {
   const context = canvas.getContext("webgl2", { antialias: false, alpha: false });
   if (!context) return () => {};
@@ -189,6 +189,7 @@ export function startFlutedGlass(canvas: HTMLCanvasElement, scene: Scene): () =>
   let clock = 0;
   let lastTime: number | null = null;
   let frameId = 0;
+  const still = scene !== "hero";
 
   function onPointerMove(event: PointerEvent) {
     const rect = canvas.getBoundingClientRect();
@@ -260,6 +261,8 @@ export function startFlutedGlass(canvas: HTMLCanvasElement, scene: Scene): () =>
   }
 
   function frame(time: number) {
+    // Off the page it has no size. Keep the last drawing for when it returns.
+    if (!canvas.clientWidth) return;
     const dt = lastTime === null ? 0 : Math.min((time - lastTime) / 1000, 0.1);
     lastTime = time;
     resize();
@@ -270,7 +273,8 @@ export function startFlutedGlass(canvas: HTMLCanvasElement, scene: Scene): () =>
     gl.bindVertexArray(vao);
     drawPanel();
     drawGlass();
-    frameId = requestAnimationFrame(frame);
+    canvas.dataset.drawn = "";
+    if (!still) frameId = requestAnimationFrame(frame);
   }
 
   const observer = new IntersectionObserver((entries) => {
@@ -279,10 +283,16 @@ export function startFlutedGlass(canvas: HTMLCanvasElement, scene: Scene): () =>
     if (entries[entries.length - 1].isIntersecting) frameId = requestAnimationFrame(frame);
   });
   observer.observe(canvas);
-  window.addEventListener("pointermove", onPointerMove);
+  const resizeObserver = new ResizeObserver(() => {
+    cancelAnimationFrame(frameId);
+    frameId = requestAnimationFrame(frame);
+  });
+  if (still) resizeObserver.observe(canvas);
+  else window.addEventListener("pointermove", onPointerMove);
 
   return () => {
     observer.disconnect();
+    resizeObserver.disconnect();
     cancelAnimationFrame(frameId);
     window.removeEventListener("pointermove", onPointerMove);
     gl.deleteProgram(panel.program);

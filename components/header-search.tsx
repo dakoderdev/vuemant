@@ -47,7 +47,7 @@ export function HeaderSearch({ editing, onEditingChange }: Props) {
       onSubmit={onSubmit}
       onBlur={onBlur}
       onKeyDown={onKeyDown}
-      className="group relative [--field:10rem] 2xl:[--field:14rem]"
+      className="group relative w-fit [--field:calc(100vw/6-4.125rem)]"
     >
       <button type="submit" className="cursor-pointer">
         Search
