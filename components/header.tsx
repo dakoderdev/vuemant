@@ -37,6 +37,8 @@ export function Header({ recentCollections }: { recentCollections: CollectionLin
   const [searching, setSearching] = useState(false);
   const [pastTop, setPastTop] = useState(false);
   const pathname = usePathname();
+  // Vercel renders the home page as "/index" when it refreshes it in the background.
+  const home = pathname === "/" || pathname === "/index";
   const { cart, openCart } = useCart();
   const count = cart?.count ?? 0;
   // Every page but a product opens with fluted glass to leave bare; products start with the compact bar.
@@ -74,7 +76,7 @@ export function Header({ recentCollections }: { recentCollections: CollectionLin
           onClick={close}
           className={`absolute left-6 flex h-12 items-center text-+xl tracking-tighter transition-[top,opacity,visibility] duration-300 motion-reduce:transition-none ${
             scrolled ? "top-0" : "top-3.5 md:top-5"
-          } ${solid || pathname !== "/" ? "visible opacity-100" : "invisible opacity-0"}`}
+          } ${solid || !home ? "visible opacity-100" : "invisible opacity-0"}`}
         >
           Vuement
         </Link>
