@@ -1,4 +1,4 @@
-import { createProgram, stepSpring, type Spring } from "../fluted-glass/renderer";
+import { createProgram, isTouchDevice, stepSpring, TOUCH_FRAME_GAP, type Spring } from "../fluted-glass/renderer";
 import { fullscreenVertex } from "../fluted-glass/shaders";
 import { glassPanesFragment, reliefFragment } from "./shader";
 
@@ -7,6 +7,8 @@ const TILES = 4;
 /** Seconds the lamp trails behind the cursor. */
 const LAG = 0.5;
 const MAX_DPR = 1.5;
+/** Size of the wall behind the glass on touch devices. It is only ever seen blurred. */
+const TOUCH_WALL_SCALE = 0.5;
 
 /** Draws while on screen. Returns a function that stops it and frees GPU resources. */
 export function startLightRelief(canvas: HTMLCanvasElement): () => void {
@@ -19,6 +21,8 @@ export function startLightRelief(canvas: HTMLCanvasElement): () => void {
   const texture = gl.createTexture();
   const framebuffer = gl.createFramebuffer();
   const vao = gl.createVertexArray();
+  const touch = isTouchDevice();
+  const wallScale = touch ? TOUCH_WALL_SCALE : 1;
   // Same breakpoint as the two-column layout.
   const landscape = window.matchMedia("(min-width: 48rem)");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -30,12 +34,19 @@ export function startLightRelief(canvas: HTMLCanvasElement): () => void {
   let frameId = 0;
   let width = 0;
   let height = 0;
+  let wallWidth = 0;
+  let wallHeight = 0;
 
   function onPointerMove(event: PointerEvent) {
     const rect = canvas.getBoundingClientRect();
     const px = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     const py = 1 - ((event.clientY - rect.top) / rect.height) * 2;
     cursor = Math.abs(px) <= 1 && Math.abs(py) <= 1 ? { x: px, y: py } : null;
+  }
+
+  /** A lifted finger leaves no cursor behind, so the lamp goes back to drifting. */
+  function onPointerEnd(event: PointerEvent) {
+    if (event.pointerType === "touch") cursor = null;
   }
 
   function resize() {
@@ -45,8 +56,10 @@ export function startLightRelief(canvas: HTMLCanvasElement): () => void {
     if (nextWidth === width && nextHeight === height) return;
     width = canvas.width = nextWidth;
     height = canvas.height = nextHeight;
+    wallWidth = Math.max(1, Math.round(width * wallScale));
+    wallHeight = Math.max(1, Math.round(height * wallScale));
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, wallWidth, wallHeight, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
@@ -55,6 +68,10 @@ export function startLightRelief(canvas: HTMLCanvasElement): () => void {
   }
 
   function frame(time: number) {
+    if (touch && lastTime !== null && time - lastTime < TOUCH_FRAME_GAP) {
+      frameId = requestAnimationFrame(frame);
+      return;
+    }
     const dt = lastTime === null ? 0 : Math.min((time - lastTime) / 1000, 0.1);
     lastTime = time;
     if (!reducedMotion.matches) clock += dt;
@@ -71,9 +88,9 @@ export function startLightRelief(canvas: HTMLCanvasElement): () => void {
     gl.bindVertexArray(vao);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
-    gl.viewport(0, 0, width, height);
+    gl.viewport(0, 0, wallWidth, wallHeight);
     gl.useProgram(relief.program);
-    gl.uniform2f(relief.uniforms.uRes, width, height);
+    gl.uniform2f(relief.uniforms.uRes, wallWidth, wallHeight);
     gl.uniform2f(relief.uniforms.uLight, x.value, y.value);
     gl.uniform1f(relief.uniforms.uTiles, TILES);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -98,11 +115,15 @@ export function startLightRelief(canvas: HTMLCanvasElement): () => void {
   });
   observer.observe(canvas);
   window.addEventListener("pointermove", onPointerMove);
+  window.addEventListener("pointerup", onPointerEnd);
+  window.addEventListener("pointercancel", onPointerEnd);
 
   return () => {
     observer.disconnect();
     cancelAnimationFrame(frameId);
     window.removeEventListener("pointermove", onPointerMove);
+    window.removeEventListener("pointerup", onPointerEnd);
+    window.removeEventListener("pointercancel", onPointerEnd);
     gl.deleteProgram(relief.program);
     gl.deleteProgram(glass.program);
     gl.deleteTexture(texture);

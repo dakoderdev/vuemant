@@ -46,7 +46,20 @@ const SETTINGS = {
   // Rendering
   speed: 0.15,
   renderScale: 0.75,
+  maxDpr: 2,
 };
+
+/** Lighter rendering for phones and tablets. The panel is soft enough that the glass hides the difference. */
+const TOUCH_RENDERING = { renderScale: 0.5, maxDpr: 1.5 };
+
+/** Without a cursor to follow, the arc now and then glides to a new height, then rests. Times are in seconds. */
+const WANDER = { firstAfter: 1.5, every: 8, lag: 3, min: 0.25, max: 0.45 };
+
+/** Shortest time between frames on touch devices, in ms. Gives 30 fps, plenty for such slow movement. */
+export const TOUCH_FRAME_GAP = 30;
+
+/** Whether this is a phone or tablet, where drawing costs heat and battery. */
+export const isTouchDevice = () => window.matchMedia("(pointer: coarse)").matches;
 
 /** Lighting per page, as changes to the settings above. */
 const SCENES = {
@@ -178,8 +191,12 @@ export function startFlutedGlass(canvas: HTMLCanvasElement, scene: Scene): () =>
   const framebuffer = gl.createFramebuffer();
   const texture = gl.createTexture();
 
+  const touch = isTouchDevice();
+  const { renderScale, maxDpr } = touch ? TOUCH_RENDERING : SETTINGS;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const pointer = { x: 0, y: 0 };
+  const arcLag = touch ? WANDER.lag : SETTINGS.arcLag;
+  let untilWander = WANDER.firstAfter;
   const arcX: Spring = { value: 0, velocity: 0 };
   const arcY: Spring = { value: 0, velocity: 0 };
   let width = 0;
@@ -199,18 +216,28 @@ export function startFlutedGlass(canvas: HTMLCanvasElement, scene: Scene): () =>
     if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return;
     pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = 1 - ((event.clientY - rect.top) / rect.height) * 2;
+    untilWander = WANDER.every;
+  }
+
+  /** Picks a new height on the other side of the middle once the last move has had time to finish. */
+  function wander(dt: number) {
+    untilWander -= dt;
+    if (untilWander > 0) return;
+    untilWander = WANDER.every;
+    const distance = WANDER.min + Math.random() * (WANDER.max - WANDER.min);
+    pointer.y = pointer.y > 0 ? -distance : distance;
   }
 
   function resize() {
-    dpr = Math.min(window.devicePixelRatio, 2);
+    dpr = Math.min(window.devicePixelRatio, maxDpr);
     const nextWidth = Math.max(1, Math.round(canvas.clientWidth * dpr));
     const nextHeight = Math.max(1, Math.round(canvas.clientHeight * dpr));
     if (nextWidth === width && nextHeight === height) return;
     width = canvas.width = nextWidth;
     height = canvas.height = nextHeight;
     lighting = sceneUniforms(scene, width / height);
-    panelWidth = Math.max(1, Math.round(width * SETTINGS.renderScale));
-    panelHeight = Math.max(1, Math.round(height * SETTINGS.renderScale));
+    panelWidth = Math.max(1, Math.round(width * renderScale));
+    panelHeight = Math.max(1, Math.round(height * renderScale));
 
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, panelWidth, panelHeight, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -265,12 +292,17 @@ export function startFlutedGlass(canvas: HTMLCanvasElement, scene: Scene): () =>
   function frame(time: number) {
     // Off the page it has no size. Keep the last drawing for when it returns.
     if (!canvas.clientWidth) return;
+    if (touch && lastTime !== null && time - lastTime < TOUCH_FRAME_GAP) {
+      frameId = requestAnimationFrame(frame);
+      return;
+    }
     const dt = lastTime === null ? 0 : Math.min((time - lastTime) / 1000, 0.1);
     lastTime = time;
     resize();
     if (!reducedMotion.matches) clock += dt * SETTINGS.speed;
-    stepSpring(arcX, pointer.x * SETTINGS.arcMouseX, SETTINGS.arcLag, dt);
-    stepSpring(arcY, pointer.y * SETTINGS.arcMouseY, SETTINGS.arcLag, dt);
+    if (touch && !reducedMotion.matches) wander(dt);
+    stepSpring(arcX, pointer.x * SETTINGS.arcMouseX, arcLag, dt);
+    stepSpring(arcY, pointer.y * SETTINGS.arcMouseY, arcLag, dt);
 
     gl.bindVertexArray(vao);
     drawPanel();
