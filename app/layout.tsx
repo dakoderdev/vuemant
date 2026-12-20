@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist } from "next/font/google";
 import { CartProvider } from "@/components/cart-provider";
 import { CartSheet } from "@/components/cart-sheet";
+import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { OverlayScrollbar } from "@/components/overlay-scrollbar";
 import { SmoothScroll } from "@/components/smooth-scroll";
@@ -33,6 +34,7 @@ export default async function RootLayout({
         <CartProvider>
           <Header recentCollections={await getRecentCollections()} />
           {children}
+          <Footer />
           <CartSheet />
         </CartProvider>
       </body>
