@@ -53,7 +53,7 @@ const SETTINGS = {
 const TOUCH_RENDERING = { renderScale: 0.5, maxDpr: 1.5 };
 
 /** Without a cursor to follow, the arc now and then glides to a new height, then rests. Times are in seconds. */
-const WANDER = { firstAfter: 1.5, every: 8, lag: 3, min: 0.25, max: 0.45 };
+const WANDER = { firstAfter: 1.5, every: 8, lag: 2, min: 0.25, max: 0.45 };
 
 /** Shortest time between frames on touch devices, in ms. Gives 30 fps, plenty for such slow movement. */
 export const TOUCH_FRAME_GAP = 30;
@@ -100,7 +100,8 @@ function sceneUniforms(scene: Scene, aspect: number) {
     uBf: settings.arcRim,
     uAX: settings.arcX,
     uAY: settings.arcY - (scene === "hero" && aspect < 1 ? 0.1 : 0),
-    uPersp: settings.perspective / unit,
+    // Perspective builds up across the width, so a narrow portrait screen needs more of it to show any.
+    uPersp: scene === "hero" && aspect < 1 ? 0.9 : settings.perspective / unit,
   };
 }
 
