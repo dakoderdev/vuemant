@@ -77,14 +77,16 @@ function sceneUniforms(scene: Scene, aspect: number) {
     uGX: settings.glowX,
     uGY: settings.glowY,
     uGF: settings.glowFalloff / unit,
-    uGB: settings.glowBrightness,
+    // A portrait screen is filled by the brightest part of the hero, so it is turned down there.
+    uGB: settings.glowBrightness * (scene === "hero" && aspect < 1 ? 0.86 : 1),
     uMot: settings.mottle,
     uMS: settings.mottleScale / unit,
     uBl: settings.arcFade,
-    uBs: settings.arcSize,
+    // A wider arc on portrait screens curves less, so less of the dark shows above it.
+    uBs: scene === "hero" && aspect < 1 ? 1.4 : settings.arcSize,
     uBf: settings.arcRim,
     uAX: settings.arcX,
-    uAY: settings.arcY,
+    uAY: settings.arcY - (scene === "hero" && aspect < 1 ? 0.1 : 0),
     uPersp: settings.perspective / unit,
   };
 }
