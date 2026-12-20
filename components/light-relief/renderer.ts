@@ -7,6 +7,9 @@ const TILES = 4;
 /** Seconds the lamp trails behind the cursor. */
 const LAG = 0.5;
 const MAX_DPR = 1.5;
+/** Samples per pixel for the glass blur and the wall's shadows. The blur hides the lower counts on touch devices. */
+const QUALITY = { blurSamples: 48, shadowSteps: 56 };
+const TOUCH_QUALITY = { blurSamples: 16, shadowSteps: 24 };
 /** Size of the wall behind the glass on touch devices. It is only ever seen blurred. */
 const TOUCH_WALL_SCALE = 0.5;
 
@@ -22,6 +25,7 @@ export function startLightRelief(canvas: HTMLCanvasElement): () => void {
   const framebuffer = gl.createFramebuffer();
   const vao = gl.createVertexArray();
   const touch = isTouchDevice();
+  const { blurSamples, shadowSteps } = touch ? TOUCH_QUALITY : QUALITY;
   const wallScale = touch ? TOUCH_WALL_SCALE : 1;
   // Same breakpoint as the two-column layout.
   const landscape = window.matchMedia("(min-width: 48rem)");
@@ -93,6 +97,7 @@ export function startLightRelief(canvas: HTMLCanvasElement): () => void {
     gl.uniform2f(relief.uniforms.uRes, wallWidth, wallHeight);
     gl.uniform2f(relief.uniforms.uLight, x.value, y.value);
     gl.uniform1f(relief.uniforms.uTiles, TILES);
+    gl.uniform1i(relief.uniforms.uShadowSteps, shadowSteps);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -101,6 +106,7 @@ export function startLightRelief(canvas: HTMLCanvasElement): () => void {
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.useProgram(glass.program);
     gl.uniform1i(glass.uniforms.uScene, 0);
+    gl.uniform1i(glass.uniforms.uBlurSamples, blurSamples);
     gl.uniform2f(glass.uniforms.uRes, width, height);
     gl.uniform1i(glass.uniforms.uLandscape, landscape.matches ? 1 : 0);
     gl.uniform2f(glass.uniforms.uLight, x.value, y.value);

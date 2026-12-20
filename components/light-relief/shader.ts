@@ -25,6 +25,7 @@ precision highp int;
 uniform vec2 uRes;
 uniform vec2 uLight;
 uniform float uTiles;
+uniform int uShadowSteps;
 out vec4 color;
 
 const float LAMP_HEIGHT = 0.75;
@@ -93,10 +94,9 @@ vec3 walnut(vec2 p, ivec2 id, float px) {
 }
 
 float shadow(vec3 from, vec3 lamp, float jitter) {
-  const int STEPS = 56;
   float lit = 1.0;
-  for (int i = 0; i < STEPS; i++) {
-    float t = (float(i) + jitter) / float(STEPS);
+  for (int i = 0; i < uShadowSteps; i++) {
+    float t = (float(i) + jitter) / float(uShadowSteps);
     vec3 p = mix(from, lamp, t);
     // Blockers far from the surface cast softer edges.
     lit = min(lit, 1.0 + (p.z - relief(p.xy)) / (0.02 + 0.22 * t));
@@ -151,6 +151,7 @@ uniform sampler2D uScene;
 uniform vec2 uRes;
 uniform vec2 uLight;
 uniform bool uLandscape;
+uniform int uBlurSamples;
 out vec4 color;
 
 // Front to back: centre and half size, in 6:5 proportions, and how far each floats from the wall.
@@ -234,15 +235,24 @@ void main() {
   if (!inside) frost = HAZE;
   // Many soft samples over a disc melt the scene without showing blocks or dots.
   float turn = random(pixel) * 6.2832;
-  float lod = log2(max(frost * float(textureSize(uScene, 0).y) * 0.13, 1.0));
+  // Fewer samples read a softer copy of the scene, to cover the wider gaps between them.
+  float count = float(uBlurSamples);
+  float lod = log2(max(frost * float(textureSize(uScene, 0).y) * 0.9 / sqrt(count), 1.0));
+  // Colors only part at the bevels. Elsewhere one read serves all three channels.
+  bool parted = split != vec2(0.0);
   vec3 sum = vec3(0.0);
   float total = 0.0;
-  for (int i = 0; i < 48; i++) {
-    float k = sqrt((float(i) + 0.5) / 48.0);
+  for (int i = 0; i < uBlurSamples; i++) {
+    float k = sqrt((float(i) + 0.5) / count);
     float angle = float(i) * 2.39996 + turn;
     vec2 at = p + vec2(cos(angle), sin(angle)) * k * frost;
     float w = exp(-2.0 * k * k);
-    sum += vec3(scene(at - split, lod).r, scene(at, lod).g, scene(at + split, lod).b) * w;
+    vec3 light = scene(at, lod);
+    if (parted) {
+      light.r = scene(at - split, lod).r;
+      light.b = scene(at + split, lod).b;
+    }
+    sum += light * w;
     total += w;
   }
   vec3 c = sum / total;
