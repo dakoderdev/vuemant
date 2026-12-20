@@ -28,14 +28,17 @@ export function ImageCard({ href, image, transitionName, children }: ImageCardPr
           )}
         </div>
       </ViewTransition>
-      <div className="mt-3 flex justify-between gap-4 pl-1 text-lg leading-tight">{children}</div>
+      <div className="mt-3 flex justify-between gap-4 text-lg leading-tight">{children}</div>
     </Link>
   );
 }
 
-/** One line that scrolls sideways, bleeding to the screen edges. The next card peeks in to show there is more. */
+/**
+ * On phones, the first four cards as a 2x2 grid with stacked captions. From `sm` up, one line that scrolls sideways,
+ * bleeding to the screen edges. The next card peeks in to show there is more.
+ */
 const ROW =
-  "-mx-6 mt-6 grid snap-x snap-mandatory scroll-px-6 grid-flow-col auto-cols-[75%] gap-x-8 overflow-x-auto px-6 [scrollbar-width:none] *:snap-start sm:auto-cols-[44%] md:-mx-8 md:scroll-px-8 md:px-8 lg:auto-cols-[30%]";
+  "mt-6 grid gap-x-4 gap-y-8 max-sm:grid-cols-2 max-sm:[&>li:nth-child(n+5)]:hidden max-sm:[&_a>div:last-child]:flex-col max-sm:[&_a>div:last-child]:gap-1 sm:-mx-6 sm:snap-x sm:snap-mandatory sm:scroll-px-6 sm:grid-flow-col sm:auto-cols-[44%] sm:gap-x-8 sm:overflow-x-auto sm:px-6 sm:[scrollbar-width:none] sm:*:snap-start md:-mx-8 md:scroll-px-8 md:px-8 lg:auto-cols-[30%]";
 const GRID = "mt-16 grid gap-x-8 gap-y-12 sm:grid-cols-2 md:mt-24 lg:grid-cols-3";
 
 export function CardGrid({ children, row = false }: { children: ReactNode; row?: boolean }) {

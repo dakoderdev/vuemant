@@ -30,7 +30,7 @@ export default async function Home() {
         <About />
         {featured && featured.products.length > 0 && (
           <section aria-label="Featured" className="px-6 pt-16 pb-24 md:px-8 md:pt-32 md:pb-40">
-            <div className="flex items-baseline justify-between gap-4 pl-1 text-lg leading-tight">
+            <div className="flex items-baseline justify-between gap-4 text-lg leading-tight">
               <p className="text-[#ffe7c8]">Featured</p>
               <Link href={`/collections/${featured.handle}`} className="underline underline-offset-4">
                 See all
