@@ -10,6 +10,9 @@ const GLIDE = 167;
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** Not yet in TypeScript's DOM types, and missing from some browsers. */
+declare const ViewTimeline: (new (options: { subject: Element }) => AnimationTimeline) | undefined;
+
 /**
  * Horizontal slider that holds the screen: once the row reaches the middle, scrolling the page moves
  * it sideways until the last image. With reduced motion it is an ordinary row that scrolls by itself.
@@ -17,7 +20,7 @@ const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)"
 export function ImageSlider({ slides }: { slides: Slide[] }) {
   const holdRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLUListElement>(null);
-  const drag = useRef<{ x: number; time: number; speed: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; time: number; speed: number } | null>(null);
 
   /** Moves the row by moving the page, so the two never disagree. */
   function scrollRow(by: number, behavior: ScrollBehavior) {
@@ -28,9 +31,11 @@ export function ImageSlider({ slides }: { slides: Slide[] }) {
       track.scrollBy({ left: by });
       return;
     }
-    const end = track.scrollWidth - track.clientWidth;
-    const left = Math.max(0, Math.min(track.scrollLeft + by, end));
-    window.scrollTo({ top: window.scrollY + hold.getBoundingClientRect().top + left, behavior });
+    // How far along the row is comes from the page, which holds it for exactly the row's length.
+    const { top, height } = hold.getBoundingClientRect();
+    const end = height - (track.parentElement?.closest<HTMLElement>(".sticky")?.offsetHeight ?? height);
+    const left = Math.max(0, Math.min(-top + by, end));
+    window.scrollTo({ top: window.scrollY + top + left, behavior });
   }
 
   function step(direction: 1 | -1) {
@@ -44,13 +49,21 @@ export function ImageSlider({ slides }: { slides: Slide[] }) {
   function startDrag(event: PointerEvent<HTMLUListElement>) {
     if (event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { x: event.clientX, time: event.timeStamp, speed: 0 };
+    drag.current = { x: event.clientX, y: event.clientY, time: event.timeStamp, speed: 0 };
   }
 
   function moveDrag(event: PointerEvent<HTMLUListElement>) {
     const current = drag.current;
     if (!current) return;
     const moved = current.x - event.clientX;
+    // A finger going up or down is scrolling the page, which must be left alone.
+    const vertical = event.pointerType === "touch" && Math.abs(event.clientY - current.y) >= Math.abs(moved);
+    current.y = event.clientY;
+    if (vertical || !moved) {
+      current.x = event.clientX;
+      current.speed = 0;
+      return;
+    }
     current.speed = moved / Math.max(1, event.timeStamp - current.time);
     current.x = event.clientX;
     current.time = event.timeStamp;
@@ -62,7 +75,8 @@ export function ImageSlider({ slides }: { slides: Slide[] }) {
     if (!current) return;
     drag.current = null;
     // A flick carries on; holding still before letting go does not.
-    if (event.timeStamp - current.time <= 80) scrollRow(current.speed * GLIDE, "smooth");
+    // Neither does a touch the browser took over to scroll the page.
+    if (event.type !== "pointercancel" && current.speed && event.timeStamp - current.time <= 80) scrollRow(current.speed * GLIDE, "smooth");
   }
 
   // Page scroll sets how far along the row is. Lenis already smooths it.
@@ -71,14 +85,30 @@ export function ImageSlider({ slides }: { slides: Slide[] }) {
     const track = trackRef.current;
     if (!hold || !track) return;
 
+    // Phones scroll ahead of scripts, so there the browser ties the row to the scroll itself.
+    const linked = typeof ViewTimeline !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+    let animations: Animation[] = [];
+
     function follow() {
-      if (!reducedMotion()) track!.scrollLeft = -hold!.getBoundingClientRect().top;
+      if (!linked && !reducedMotion()) track!.scrollLeft = -hold!.getBoundingClientRect().top;
     }
 
     // The page holds for as long as the row is wider than the screen.
     function measure() {
+      animations.forEach((animation) => animation.cancel());
+      animations = [];
       const distance = reducedMotion() ? 0 : track!.scrollWidth - track!.clientWidth;
       hold!.style.height = distance ? `calc(100svh + ${distance}px)` : "";
+      if (linked && distance) {
+        const timeline = new ViewTimeline!({ subject: hold! });
+        animations = Array.from(track!.children, (slide) =>
+          slide.animate(
+            { transform: ["translateX(0)", `translateX(${-distance}px)`] },
+            // "contain" is the stretch where the tall holder fills the screen.
+            { timeline, fill: "both", rangeStart: "contain 0%", rangeEnd: "contain 100%" } as KeyframeAnimationOptions,
+          ),
+        );
+      }
       follow();
     }
 
@@ -95,6 +125,7 @@ export function ImageSlider({ slides }: { slides: Slide[] }) {
     track.addEventListener("wheel", onWheel, { passive: false });
     return () => {
       observer.disconnect();
+      animations.forEach((animation) => animation.cancel());
       window.removeEventListener("scroll", follow);
       track.removeEventListener("wheel", onWheel);
     };
@@ -111,7 +142,7 @@ export function ImageSlider({ slides }: { slides: Slide[] }) {
             onPointerMove={moveDrag}
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
-            className="flex touch-pan-y gap-8 overflow-x-hidden px-8 motion-reduce:touch-auto motion-reduce:overflow-x-auto cursor-grab select-none active:cursor-grabbing [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="flex touch-pan-y overscroll-y-auto! gap-8 overflow-x-hidden px-8 motion-reduce:touch-auto motion-reduce:overflow-x-auto cursor-grab select-none active:cursor-grabbing [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {slides.map(({ src, alt }) => (
               <li
